@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>My Shop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
+
+  <!-- หน้า Login / สมัครสมาชิก -->
+  <div id="auth-box" class="bg-slate-800 p-6 rounded-xl w-full max-w-sm shadow-lg">
+    <h2 class="text-2xl font-bold mb-4 text-center">เข้าสู่ระบบร้านค้า</h2>
+    <input id="user" type="text" placeholder="Username" class="w-full p-2 mb-3 rounded bg-slate-700">
+    <input id="pass" type="password" placeholder="Password" class="w-full p-2 mb-4 rounded bg-slate-700">
+    <div class="flex gap-2">
+      <button onclick="login()" class="w-1/2 bg-blue-600 hover:bg-blue-500 p-2 rounded font-bold">เข้าสู่ระบบ</button>
+      <button onclick="register()" class="w-1/2 bg-slate-600 hover:bg-slate-500 p-2 rounded">สมัครสมาชิก</button>
+    </div>
+  </div>
+
+  <!-- หน้าหลักหลัง Login -->
+  <div id="shop-box" class="hidden bg-slate-800 p-6 rounded-xl w-full max-w-md shadow-lg space-y-6">
+    <div class="flex justify-between items-center border-b border-slate-700 pb-3">
+      <div>
+        <p class="text-sm text-slate-400">ผู้ใช้: <span id="show-user" class="text-white font-bold"></span></p>
+        <p class="text-lg text-emerald-400 font-bold">ยอดเงิน: <span id="show-balance">0</span> บาท</p>
+      </div>
+      <button onclick="location.reload()" class="text-sm bg-red-600 px-3 py-1 rounded">ออก</button>
+    </div>
+
+    <!-- กรอกโค้ดรับเงิน -->
+    <div>
+      <h3 class="font-bold mb-2">🎁 กรอกโค้ดรับเงิน</h3>
+      <div class="flex gap-2">
+        <input id="redeem-code" type="text" placeholder="ใส่โค้ด..." class="w-full p-2 rounded bg-slate-700 uppercase">
+        <button onclick="redeemCode()" class="bg-emerald-600 hover:bg-emerald-500 px-4 rounded font-bold">รับเงิน</button>
+      </div>
+    </div>
+
+    <!-- โซนแอดมิน: สร้างโค้ดแจกเงิน -->
+    <div id="admin-box" class="hidden bg-slate-900 p-4 rounded-lg border border-amber-500/50">
+      <h3 class="font-bold text-amber-400 mb-3">👑 แอดมิน: สร้างโค้ดแจกเงิน</h3>
+      <input id="new-code" type="text" placeholder="ชื่อโค้ด เช่น VIP100" class="w-full p-2 mb-2 rounded bg-slate-800 uppercase">
+      <div class="flex gap-2 mb-3">
+        <input id="new-amount" type="number" placeholder="จำนวนเงิน" class="w-1/2 p-2 rounded bg-slate-800">
+        <input id="new-max" type="number" placeholder="จำนวนคนใช้ได้" class="w-1/2 p-2 rounded bg-slate-800">
+      </div>
+      <button onclick="createCode()" class="w-full bg-amber-600 hover:bg-amber-500 p-2 rounded font-bold">สร้างโค้ด</button>
+    </div>
+  </div>
+
+  <script>
+    const BIN_ID = '6b16d6669ae09061bb9de77a';
+    const ACCESS_KEY = 'ใส่_X_ACCESS_KEY_อันใหม่ของนาย';
+    const BIN_URL = `https://api.jsonbin.io/v3/b/${BIN_ID}`;
+
+    let currentUser = null;
+
+    async function getData() {
+      const res = await fetch(`${BIN_URL}/latest`, {
+        headers: { 'X-Access-Key': ACCESS_KEY }
+      });
+      if (!res.ok) throw new Error('ดึงข้อมูลไม่สำเร็จ เช็ก Key หรือสิทธิ์ Read');
+      const json = await res.json();
+      return json.record;
+    }
+
+    async function saveData(data) {
+      const res = await fetch(BIN_URL, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Access-Key': ACCESS_KEY
+        },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) throw new Error('บันทึกไม่สำเร็จ เช็กสิทธิ์ Update ของ Key');
+    }
+
+    async function register() {
+      try {
+        const username = document.getElementById('user').value.trim();
+        const password = document.getElementById('pass').value;
+        if (!username || !password) return alert('กรอกข้อมูลให้ครบ');
+
+        const data = await getData();
+        if (!data.users) data.users = [];
+        if (data.users.some(u => u.username === username)) return alert('มีชื่อผู้ใช้นี้แล้ว');
+
+        data.users.push({ username, password, balance: 0, role: 'user' });
+        await saveData(data);
+        alert('สมัครสมาชิกสำเร็จ! ลอง Login ได้เลย');
+      } catch (e) { alert(e.message); }
+    }
+
+    async function login() {
+      try {
+        const username = document.getElementById('user').value.trim();
+        const password = document.getElementById('pass').value;
+
+        const data = await getData();
+        const found = (data.users || []).find(u => u.username === username && u.password === password);
+        if (!found) return alert('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+
+        currentUser = found.username;
+        document.getElementById('auth-box').classList.add('hidden');
+        document.getElementById('shop-box').classList.remove('hidden');
+        document.getElementById('show-user').innerText = found.username;
+        document.getElementById('show-balance').innerText = found.balance;
+
+        if (found.role === 'admin') {
+          document.getElementById('admin-box').classList.remove('hidden');
+        }
+      } catch (e) { alert(e.message); }
+    }
+
+    async function createCode() {
+      try {
+        const code = document.getElementById('new-code').value.trim().toUpperCase();
+        const amount = Number(document.getElementById('new-amount').value);
+        const maxUses = Number(document.getElementById('new-max').value);
+        if (!code || amount <= 0 || maxUses <= 0) return alert('กรอกข้อมูลโค้ดให้ถูกต้อง');
+
+        const data = await getData();
+        if (!data.codes) data.codes = [];
+        if (data.codes.some(c => c.code === code)) return alert('โค้ดนี้มีอยู่แล้ว');
+
+        data.codes.push({ code, amount, maxUses, usedBy: [] });
+        await saveData(data);
+        alert(`สร้างโค้ด ${code} สำเร็จ!`);
+      } catch (e) { alert(e.message); }
+    }
+
+    async function redeemCode() {
+      try {
+        const codeInput = document.getElementById('redeem-code').value.trim().toUpperCase();
+        if (!codeInput) return alert('กรอกโค้ดก่อน');
+
+        const data = await getData();
+        const codeObj = (data.codes || []).find(c => c.code === codeInput);
+        if (!codeObj) return alert('ไม่พบโค้ดนี้');
+        if (codeObj.usedBy.length >= codeObj.maxUses) return alert('โค้ดนี้ครบจำนวนสิทธิ์แล้ว');
+        if (codeObj.usedBy.includes(currentUser)) return alert('คุณใช้โค้ดนี้ไปแล้ว');
+
+        const userObj = data.users.find(u => u.username === currentUser);
+        userObj.balance += codeObj.amount;
+        codeObj.usedBy.push(currentUser);
+
+        await saveData(data);
+        document.getElementById('show-balance').innerText = userObj.balance;
+        alert(`รับเงินสำเร็จ +${codeObj.amount} บาท`);
+      } catch (e) { alert(e.message); }
+    }
+  </script>
+</body>
+</html>
